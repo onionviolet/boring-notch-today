@@ -66,13 +66,13 @@ def parse_options(raw: str) -> dict:
             opts[key] = True
         elif key == "lead" and value.strip().isdigit():
             opts["lead"] = int(value)
-        elif key in ("time", "how", "why", "due"):
+        elif key in ("time", "how", "why", "due", "get", "hours", "recs", "cliff", "recur", "fit", "status", "lane"):
             opts[key] = value.strip()
     return opts
 
 
 def parse_feed(text: str) -> dict:
-    feed = {"today": {}, "upcoming": []}
+    feed = {"today": {}, "upcoming": [], "done": []}
     section, section_date, category = None, None, ""
     for line in text.splitlines():
         sub = re.match(r"^###\s+([A-Za-z]+)\s+·", line)
@@ -85,7 +85,8 @@ def parse_feed(text: str) -> dict:
             feed["today"].setdefault(section_date, {"rows": [], "meta": {}})
             continue
         if line.startswith("## "):
-            section = "upcoming" if line[3:].strip().lower().startswith("upcoming") else None
+            name = line[3:].strip().lower()
+            section = "upcoming" if name.startswith("upcoming") else ("done" if name.startswith("done") else None)
             category = ""
             continue
         if section == "today":
@@ -94,13 +95,18 @@ def parse_feed(text: str) -> dict:
                 feed["today"][section_date]["meta"][meta.group(1).lower()] = meta.group(2).strip()
                 continue
         item = ITEM.match(line)
-        if not item or item.group(1).lower() == "x" or section is None:
+        if not item or section is None:
             continue
         fields = [f.strip() for f in item.group(2).split("|")]
+        if item.group(1).lower() == "x" or section == "done":
+            if section in ("upcoming", "done") and len(fields) >= 2:
+                feed["done"].append({"date": fields[0] if DATE.match(fields[0]) else "", "work": fields[1], "cat": category})
+            continue
         if section == "upcoming":
-            if len(fields) < 4 or not DATE.match(fields[0]):
+            if len(fields) < 4 or not (DATE.match(fields[0]) or fields[0].lower() == "watch"):
                 continue
             date, work, purpose, done = fields[:4]
+            date = date if DATE.match(date) else ""
             link = fields[4] if len(fields) > 4 else ""
             opts = parse_options(fields[5]) if len(fields) > 5 else {}
             feed["upcoming"].append({"date": date, "work": work, "purpose": purpose, "done": done, "link": link, "opts": opts, "cat": category})
@@ -173,10 +179,9 @@ def build_payload(feed: dict, now: dt.datetime) -> dict:
 
     window = []
     for item in feed["upcoming"]:
-        try:
-            date = dt.date.fromisoformat(item["date"])
-        except ValueError:
+        if not item["date"]:
             continue
+        date = dt.date.fromisoformat(item["date"])
         lead = item["opts"].get("lead", 14)
         if date - dt.timedelta(days=lead) <= today <= date:
             window.append(item)
@@ -211,7 +216,7 @@ def build_payload(feed: dict, now: dt.datetime) -> dict:
         deadlines.append(entry)
 
     meta = section["meta"]
-    upcoming_left = [i for i in feed["upcoming"] if i["date"] >= today_key and i not in window[:MAX_UPCOMING]]
+    upcoming_left = [i for i in feed["upcoming"] if i["date"] and i["date"] >= today_key and i not in window[:MAX_UPCOMING]]
     upcoming_left.sort(key=lambda i: i["date"])
     default_next = "; ".join(f"{dt.date.fromisoformat(i['date']):%b %-d} {i['work']}" for i in upcoming_left[:3]) or "Nothing else in the feed."
     payload = {
@@ -233,6 +238,122 @@ def build_payload(feed: dict, now: dt.datetime) -> dict:
     if deadlines:
         payload["deadlines"] = deadlines
     return payload
+
+
+BOARD = DEFAULT_FEED.parent / "Opportunity_Board.md"
+SEASONS = [((8, 9, 10), "Aug-Oct: agency and lab season"), ((11, 12, 1), "Nov-Jan: scholarship and fellowship season"),
+           ((2, 3, 4), "Feb-Apr: research, funding and renewal season"), ((5, 6, 7), "May-Jul: summer, quiet season")]
+CSV_FIELDS = ["date", "category", "work", "gets", "benefit", "done_when", "status", "horizon", "season", "window", "hours", "recs", "cliff", "recur", "fit", "required", "link"]
+
+
+def horizon(date: dt.date | None, today: dt.date) -> str:
+    if date is None:
+        return "Watch"
+    days = (date - today).days
+    if days <= 14:
+        return "Now (2 weeks)"
+    if days <= 90:
+        return "Next 90 days"
+    if date <= dt.date(2028, 2, 29):
+        return "Summer 2028 cycle"
+    if date <= dt.date(2030, 6, 30):
+        return "Junior and senior years"
+    return "After graduation"
+
+
+def season(date: dt.date | None) -> str:
+    if date is None:
+        return "Undated"
+    return next(name for months, name in SEASONS if date.month in months)
+
+
+def window_state(item: dict, today: dt.date) -> str:
+    if not item["date"]:
+        return "watch"
+    date = dt.date.fromisoformat(item["date"])
+    opens = date - dt.timedelta(days=item["opts"].get("lead", 14))
+    if today > date:
+        return "passed"
+    if today >= opens:
+        return "on notch" if (date - today).days > 3 else "closing"
+    return f"shows {opens:%b %-d}"
+
+
+def records(feed: dict, today: dt.date) -> list[dict]:
+    rows = []
+    for item in feed["upcoming"]:
+        o = item["opts"]
+        date = dt.date.fromisoformat(item["date"]) if item["date"] else None
+        if date and date < today:
+            continue
+        rows.append({
+            "date": item["date"] or "watch", "category": item.get("cat") or "Other", "work": item["work"],
+            "gets": o.get("get", ""), "benefit": item["purpose"], "done_when": item["done"],
+            "status": o.get("status", "open"), "horizon": horizon(date, today), "season": season(date),
+            "window": window_state(item, today), "hours": o.get("hours", ""), "recs": o.get("recs", ""),
+            "cliff": o.get("cliff", ""), "recur": o.get("recur", ""), "fit": o.get("fit", ""),
+            "required": "yes" if o.get("required") else "", "link": item["link"] if item["link"].startswith("https://") else "",
+        })
+    return sorted(rows, key=lambda r: (r["date"] == "watch", r["date"]))
+
+
+def cell(text: str) -> str:
+    return (text or "").replace("|", "/").strip() or " "
+
+
+def render_board(feed: dict, today: dt.date) -> str:
+    recs = [r for r in records(feed, today) if r["category"] != "Course"]
+    def item(r: dict) -> str:
+        name = f"[{cell(r['work'])}]({r['link']})" if r["link"] else cell(r["work"])
+        return name + (" **(required)**" if r["required"] else "")
+    def table(rows: list[dict], cols: list[tuple[str, str]]) -> list[str]:
+        out = ["| " + " | ".join(h for h, _ in cols) + " |", "|" + "---|" * len(cols)]
+        for r in rows:
+            out.append("| " + " | ".join(item(r) if k == "work" else cell(r[k]) for _, k in cols) + " |")
+        return out
+    cols = [("Date", "date"), ("Item", "work"), ("Gets", "gets"), ("Status", "status"), ("Window", "window"), ("Hours", "hours"), ("Recs", "recs"), ("Fit", "fit")]
+    lines = [
+        "# Opportunity Board",
+        "",
+        "*Type: GENERATED view. Do not edit: `notch_feed.py` rebuilds this file from [[Notch_Feed]] whenever its content changes. Edit the feed instead. Course items stay in their ledgers and are left out here. Owners: Application_Scholarship_Tracker for rules and evidence.*",
+        "",
+        f"**Open items:** {len(recs)}. " + " · ".join(f"{h}: {sum(1 for r in recs if r['horizon'] == h)}" for h in ("Now (2 weeks)", "Next 90 days", "Summer 2028 cycle", "Junior and senior years", "Watch") if any(r["horizon"] == h for r in recs)),
+        "",
+        "## By horizon",
+    ]
+    for h in ("Now (2 weeks)", "Next 90 days", "Summer 2028 cycle", "Junior and senior years", "After graduation", "Watch"):
+        group = [r for r in recs if r["horizon"] == h]
+        if group:
+            lines += ["", f"### {h}", ""] + table(group, cols)
+    lines += ["", "## By season (repeats every year)"]
+    for _, name in SEASONS:
+        group = [r for r in recs if r["season"] == name]
+        if group:
+            lines += ["", f"### {name}", ""] + table(group, [("Date", "date"), ("Item", "work"), ("Category", "category"), ("Recur", "recur"), ("Cliff", "cliff")])
+    lines += ["", "## By category"]
+    for cat in sorted({r["category"] for r in recs}):
+        group = [r for r in recs if r["category"] == cat]
+        lines += ["", f"### {cat}", ""] + table(group, [("Date", "date"), ("Item", "work"), ("Benefit", "benefit"), ("Status", "status")])
+    cliffs = [r for r in recs if r["cliff"]]
+    if cliffs:
+        lines += ["", "## Class-year cliffs", ""] + table(cliffs, [("Date", "date"), ("Item", "work"), ("Cliff", "cliff")])
+    done = [d for d in feed["done"] if d.get("cat") != "Course"]
+    if done:
+        lines += ["", "## Done", ""] + [f"- {d['date'] or ''} {d['work']}".replace("  ", " ") for d in done]
+    return "\n".join(lines) + "\n"
+
+
+def write_board(feed: dict, today: dt.date, path: pathlib.Path) -> bool:
+    text = render_board(feed, today)
+    try:
+        if path.read_text(encoding="utf-8") == text:
+            return False
+    except OSError:
+        pass
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+    return True
 
 
 def same_content(a: dict, b: dict) -> bool:
@@ -275,6 +396,11 @@ def main() -> int:
     sub.add_parser("history", help="List saved daily snapshots")
     lst = sub.add_parser("list", help="All open Upcoming items grouped by category")
     lst.add_argument("--feed", default=str(DEFAULT_FEED))
+    exp = sub.add_parser("export", help="Write every open item as CSV")
+    exp.add_argument("--feed", default=str(DEFAULT_FEED))
+    exp.add_argument("--csv", required=True)
+    brd = sub.add_parser("board", help="Rebuild Opportunity_Board.md")
+    brd.add_argument("--feed", default=str(DEFAULT_FEED))
     args = parser.parse_args()
 
     if args.command == "history":
@@ -284,16 +410,32 @@ def main() -> int:
             print(path.stem, "|", "; ".join(r["work"] for r in data.get("rows", [])) or "(no rows)")
         return 0
 
+    if args.command in ("export", "board"):
+        import csv
+        feed = parse_feed(pathlib.Path(args.feed).read_text(encoding="utf-8"))
+        if args.command == "board":
+            print("board updated" if write_board(feed, dt.date.today(), pathlib.Path(args.feed).parent / "Opportunity_Board.md") else "board unchanged")
+            return 0
+        with open(args.csv, "w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=CSV_FIELDS)
+            writer.writeheader()
+            writer.writerows(records(feed, dt.date.today()))
+        print(f"wrote {args.csv}")
+        return 0
+
     if args.command == "list":
         today = dt.date.today()
         feed = parse_feed(pathlib.Path(args.feed).read_text(encoding="utf-8"))
         groups: dict[str, list] = {}
         for item in feed["upcoming"]:
-            if item["date"] >= today.isoformat():
+            if not item["date"] or item["date"] >= today.isoformat():
                 groups.setdefault(item.get("cat") or "Other", []).append(item)
         for cat, items in groups.items():
             print(f"\n{cat}")
-            for item in sorted(items, key=lambda i: i["date"]):
+            for item in sorted(items, key=lambda i: i["date"] or "9999"):
+                if not item["date"]:
+                    print(f"  watch        {item['work']}")
+                    continue
                 date = dt.date.fromisoformat(item["date"])
                 opens = date - dt.timedelta(days=item["opts"].get("lead", 14))
                 state = "showing" if opens <= today else f"shows {opens:%b %-d}"
@@ -315,6 +457,11 @@ def main() -> int:
     if args.command == "show":
         print(json.dumps(payload, indent=1, ensure_ascii=False))
         return 0
+    try:
+        if args.feed == str(DEFAULT_FEED) or pathlib.Path(args.feed).name == "Notch_Feed.md":
+            write_board(feed, now.date(), pathlib.Path(args.feed).parent / "Opportunity_Board.md")
+    except OSError as error:
+        print(f"board error: {error}", file=sys.stderr)
 
     old = current_payload()
     if not args.force and old and same_content(old, payload):

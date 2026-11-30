@@ -248,3 +248,7 @@ Applications launch check at 14:46 EDT; physical sleep/wake and battery savings
 remain OPEN. Current installed identity is owned by `CLAUDE.md`. Detailed F1–F10
 source dispositions, counts, commands and candidate identity are in
 [Battery efficiency](Battery-efficiency-2026-10-14.md#implementation-checkpoint-october-14-2026).
+
+### Opportunity database (November 30, 2026)
+
+Feed lines carry database options (`get`, `hours`, `recs`, `cliff`, `recur`, `fit`, `status`) and may use `watch` instead of a date. Those fields never reach the notch. `publish` also rebuilds `00_Dashboard/Opportunity_Board.md` in the vault (by horizon, season, category, class-year cliff, done) only when its content changes; `notch_feed.py board` forces a rebuild check and `notch_feed.py export --csv FILE` writes every open item for Numbers.
