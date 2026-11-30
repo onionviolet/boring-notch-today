@@ -20,7 +20,7 @@ Feed format (one item per line, fields separated by `` | ``)::
 
 ``[x]`` items are ignored. A Today section shows only on its own date.
 Upcoming items show from ``date - lead`` days (default 14) through their date.
-Options (after the link, ``;``-separated): ``lead N``, ``required``,
+Options (after the link, ``;``-separated): ``lead N``, ``required``, ``pin`` (always shown first),
 ``time TEXT``, ``due YYYY-MM-DD HH:MM``, ``how TEXT``, ``why TEXT``,
 ``official`` / ``inference`` (basis; default PLAN).
 """
@@ -38,7 +38,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from today_bridge import publish_payload, storage_paths, validate_payload  # noqa: E402
 
 DEFAULT_FEED = pathlib.Path.home() / "Documents/Claude/Projects/Weibao's Workspace/plans/00_Dashboard/Notch_Feed.md"
-MAX_ROWS, MAX_UPCOMING, MAX_ACTIONS, MAX_DEADLINES, MAX_TEXT = 5, 2, 3, 5, 500
+MAX_ROWS, MAX_UPCOMING, MAX_ACTIONS, MAX_DEADLINES, MAX_TEXT = 5, 3, 3, 5, 500
 REPUBLISH_AFTER = dt.timedelta(hours=6)
 HISTORY_DAYS = 60
 ITEM = re.compile(r"^\s*[-*]\s+\[( |x|X)\]\s+(.*)$")
@@ -62,7 +62,7 @@ def parse_options(raw: str) -> dict:
             continue
         key, _, value = part.partition(" ")
         key = key.lower()
-        if key in ("required", "official", "inference"):
+        if key in ("required", "official", "inference", "pin"):
             opts[key] = True
         elif key == "lead" and value.strip().isdigit():
             opts["lead"] = int(value)
@@ -175,7 +175,7 @@ def build_payload(feed: dict, now: dt.datetime) -> dict:
         lead = item["opts"].get("lead", 14)
         if date - dt.timedelta(days=lead) <= today <= date:
             window.append(item)
-    window.sort(key=lambda i: (not i["opts"].get("required"), i["date"]))
+    window.sort(key=lambda i: (not i["opts"].get("pin"), not i["opts"].get("required"), i["date"]))
     for item in window[: min(MAX_UPCOMING, MAX_ROWS - len(rows))]:
         add_row(item, upcoming=True)
 
