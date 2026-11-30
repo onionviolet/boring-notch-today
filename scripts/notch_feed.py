@@ -73,8 +73,12 @@ def parse_options(raw: str) -> dict:
 
 def parse_feed(text: str) -> dict:
     feed = {"today": {}, "upcoming": []}
-    section, section_date = None, None
+    section, section_date, category = None, None, ""
     for line in text.splitlines():
+        sub = re.match(r"^###\s+([A-Za-z]+)\s+·", line)
+        if sub and section == "upcoming":
+            category = sub.group(1)
+            continue
         head = TODAY_HEAD.match(line)
         if head:
             section, section_date = "today", head.group(1)
@@ -82,6 +86,7 @@ def parse_feed(text: str) -> dict:
             continue
         if line.startswith("## "):
             section = "upcoming" if line[3:].strip().lower().startswith("upcoming") else None
+            category = ""
             continue
         if section == "today":
             meta = re.match(r"^(start|next|protected|anki):\s*(.+)$", line.strip(), re.I)
@@ -98,7 +103,7 @@ def parse_feed(text: str) -> dict:
             date, work, purpose, done = fields[:4]
             link = fields[4] if len(fields) > 4 else ""
             opts = parse_options(fields[5]) if len(fields) > 5 else {}
-            feed["upcoming"].append({"date": date, "work": work, "purpose": purpose, "done": done, "link": link, "opts": opts})
+            feed["upcoming"].append({"date": date, "work": work, "purpose": purpose, "done": done, "link": link, "opts": opts, "cat": category})
         else:
             if len(fields) < 3:
                 continue
@@ -153,7 +158,7 @@ def build_payload(feed: dict, now: dt.datetime) -> dict:
         basis = "OFFICIAL" if opts.get("official") else ("INFERENCE" if opts.get("inference") else "PLAN")
         rows.append({
             "id": row_id,
-            "work": clip(item["work"]),
+            "work": clip(f"{item['cat']} · {item['work']}" if item.get("cat") else item["work"]),
             "purpose": clip(item["purpose"] or "See source."),
             "studyMethod": clip(opts.get("how") or ("Open the link, use the saved application packet, submit, save the receipt." if upcoming else "Open the source and work to the done-when line.")),
             "doneWhen": clip(item["done"] or "Done."),
@@ -268,6 +273,8 @@ def main() -> int:
         p.add_argument("--date", help="YYYY-MM-DD: preview what that day would show (show only)")
         p.add_argument("--force", action="store_true")
     sub.add_parser("history", help="List saved daily snapshots")
+    lst = sub.add_parser("list", help="All open Upcoming items grouped by category")
+    lst.add_argument("--feed", default=str(DEFAULT_FEED))
     args = parser.parse_args()
 
     if args.command == "history":
@@ -275,6 +282,23 @@ def main() -> int:
         for path in sorted((root / "history").glob("*.json")):
             data = json.loads(path.read_text())
             print(path.stem, "|", "; ".join(r["work"] for r in data.get("rows", [])) or "(no rows)")
+        return 0
+
+    if args.command == "list":
+        today = dt.date.today()
+        feed = parse_feed(pathlib.Path(args.feed).read_text(encoding="utf-8"))
+        groups: dict[str, list] = {}
+        for item in feed["upcoming"]:
+            if item["date"] >= today.isoformat():
+                groups.setdefault(item.get("cat") or "Other", []).append(item)
+        for cat, items in groups.items():
+            print(f"\n{cat}")
+            for item in sorted(items, key=lambda i: i["date"]):
+                date = dt.date.fromisoformat(item["date"])
+                opens = date - dt.timedelta(days=item["opts"].get("lead", 14))
+                state = "showing" if opens <= today else f"shows {opens:%b %-d}"
+                flag = " [required]" if item["opts"].get("required") else ""
+                print(f"  {date:%b %-d %Y}  {item['work']}{flag}  ({state})")
         return 0
 
     now = dt.datetime.now().astimezone()
