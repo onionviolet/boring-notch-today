@@ -1,3 +1,46 @@
+# Boring Notch Today (Weibao's fork)
+
+A fork of [Boring Notch](https://github.com/TheBoredTeam/boring.notch), the macOS app that turns the MacBook notch into a music and widget panel. **This is a personal fork: I build and run it on my own Mac, and I don't publish signed releases.**
+
+## What's different in my fork
+
+I wanted my planning notes in the notch, plus a few things the stock app doesn't do. Upstream's README is below this block, untouched. Everything here is Swift/SwiftUI plus a few Python scripts.
+
+- **Today tab.** A read-only list of today's deadlines and tasks, and it's the default tab. It shows a snapshot of my planning vault. It can't complete tasks, scan files or run anything. Rows expand for details, and the scroll position survives closing the notch.
+- **Publishing, with no network.** The app only reads one JSON file. A validator (`scripts/boring-notch-today.py`) and a small stdio MCP server (`scripts/boring-notch-today-mcp.py`) let an AI agent write that file. The Refresh button just leaves a request note. It can't wake an idle agent, and the status line says so.
+- **Closed-notch glance.** A compact Today preview beside the notch, with controls for label, width cap and how far ahead deadlines show. Named presets (study, quiet, media) apply a small set of display settings.
+- **D-hall tab.** Today's W&L dining hall menu, with a week of lookahead, search, station filters and ranked picks. It keeps the last good menu if the fetch fails.
+- **Keep awake.** An Amphetamine-style cup in the header. Click to toggle, right-click for durations. Optional lid-closed mode, including "stay awake while Claude or Codex is working", with a watchdog that turns sleep back on if the app dies or the battery hits 10%.
+- **Haptics.** Notch cues go through the trackpad actuator, with a strength slider.
+- **Battery and jank fixes.** Fewer idle wakeups (the waveform and camera only run when needed, Today schedules its next change instead of ticking), cheaper open and hover animations, and a few gesture and now-playing timing fixes borrowed from Atoll.
+- **No stock updater.** Updates are off so a stock release can't overwrite the fork. I update with `python3 scripts/install-local-update.py`.
+
+## Run my version
+
+There's no download. Build it yourself (macOS 14 or later, Xcode):
+
+```bash
+git clone https://github.com/onionviolet/boring-notch-today.git
+cd boring-notch-today
+xcodebuild -project boringNotch.xcodeproj -scheme boringNotch -configuration Release -derivedDataPath work/DerivedData CODE_SIGNING_ALLOWED=NO build
+```
+
+Then publish a starting payload and open the app:
+
+```bash
+python3 scripts/boring-notch-today.py sample --output /tmp/today.json
+python3 scripts/boring-notch-today.py publish --input /tmp/today.json
+open work/DerivedData/Build/Products/Release/boringNotch.app
+```
+
+Add `--args --today-preview-window` to `open` to see Today in a normal window. Setup for the MCP server and keep-awake is in [docs/Today.md](docs/Today.md) and [docs/KeepAwake.md](docs/KeepAwake.md). Python tests: `python3 -m unittest -v tests/test_publisher.py tests/test_bridge.py`.
+
+Agents working in this repo should start with [CLAUDE.md](CLAUDE.md) and [HANDOFF.md](HANDOFF.md).
+
+Same license as upstream (GPL-3.0). Most of the code is still the Boring Notch team's, and the Atoll fixes are adapted from [Atoll](https://github.com/Ebullioscopic/Atoll).
+
+---
+
 <h1 align="center">
   <br>
   <a href="http://theboring.name"><img src="https://framerusercontent.com/images/RFK4vs0kn8pRMuOO58JeyoemXA.png?scale-down-to=256" alt="Boring Notch" width="150"></a>
