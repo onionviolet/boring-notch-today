@@ -92,6 +92,10 @@ The parent directory is owner-only (`0700`) and the payload is owner-only (`0600
 
 Anki is explicit: `available` can carry `reviewedToday` and `newCards`; `unavailable` renders “Anki is not running” and does not pretend counts are zero.
 
+## Plain feed publisher (November 30, 2026)
+
+`scripts/notch_feed.py` builds the payload from the vault file `00_Dashboard/Notch_Feed.md` with no AI. launchd agent `local.weibao.boring-notch-feed` (`~/Library/LaunchAgents/local.weibao.boring-notch-feed.plist`) runs `publish` at load and every 30 minutes, logging to `~/Library/Logs/boring-notch-feed/`. A `## Today YYYY-MM-DD` section shows only on its date; `## Upcoming` items show inside `date - lead` days (default 14), at most two, required first. Deadlines get a preparation reminder 3 days out at 09:00 and, when a link exists, a checkpoint the day before at 18:00. Unchanged content is not rewritten for up to 6 hours. `show --date YYYY-MM-DD` previews a day; `history` lists owner-only daily snapshots kept 60 days under `Today/history/`. The `/today` command writes its section into the feed instead of publishing directly, since the job would overwrite a direct publish. Unload with `launchctl bootout gui/$(id -u)/local.weibao.boring-notch-feed`.
+
 ## Feature backlog
 
 ### Timed Today deadline banners
