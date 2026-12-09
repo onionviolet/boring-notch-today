@@ -186,7 +186,12 @@ def build_payload(feed: dict, now: dt.datetime) -> dict:
         if date - dt.timedelta(days=lead) <= today <= date:
             window.append(item)
     window.sort(key=lambda i: (not i["opts"].get("pin"), not i["opts"].get("required"), i["date"]))
-    for item in window[: min(MAX_UPCOMING, MAX_ROWS - len(rows))]:
+    slots = min(MAX_UPCOMING, MAX_ROWS - len(rows))
+    # Keep one slot for the soonest compass Goal step so deadline-heavy weeks cannot hide every goal.
+    goals = [i for i in window if i["cat"] == "Goal"]
+    if slots > 0 and goals and not any(i["cat"] == "Goal" for i in window[:slots]):
+        window = window[: slots - 1] + [goals[0]]
+    for item in window[:slots]:
         add_row(item, upcoming=True)
 
     # Actions: links for rows with deadlines first, then the rest, max three.
