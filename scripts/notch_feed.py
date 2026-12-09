@@ -301,8 +301,12 @@ def cell(text: str) -> str:
     return (text or "").replace("|", "/").strip() or " "
 
 
+# Course rows live in ledgers; Goal rows are compass next steps, not opportunities.
+BOARD_SKIP = {"Course", "Goal"}
+
+
 def render_board(feed: dict, today: dt.date) -> str:
-    recs = [r for r in records(feed, today) if r["category"] != "Course"]
+    recs = [r for r in records(feed, today) if r["category"] not in BOARD_SKIP]
     def item(r: dict) -> str:
         name = f"[{cell(r['work'])}]({r['link']})" if r["link"] else cell(r["work"])
         return name + (" **(required)**" if r["required"] else "")
@@ -315,7 +319,7 @@ def render_board(feed: dict, today: dt.date) -> str:
     lines = [
         "# Opportunity Board",
         "",
-        "*Type: GENERATED view. Do not edit: `notch_feed.py` rebuilds this file from [[Notch_Feed]] whenever its content changes. Edit the feed instead. Course items stay in their ledgers and are left out here. Owners: Application_Scholarship_Tracker for rules and evidence.*",
+        "*Type: GENERATED view. Do not edit: `notch_feed.py` rebuilds this file from [[Notch_Feed]] whenever its content changes. Edit the feed instead. Course items stay in their ledgers and Goal steps belong to compass, so both are left out here. Owners: Application_Scholarship_Tracker for rules and evidence.*",
         "",
         f"**Open items:** {len(recs)}. " + " · ".join(f"{h}: {sum(1 for r in recs if r['horizon'] == h)}" for h in ("Now (2 weeks)", "Next 90 days", "Summer 2028 cycle", "Junior and senior years", "Watch") if any(r["horizon"] == h for r in recs)),
         "",
@@ -337,7 +341,7 @@ def render_board(feed: dict, today: dt.date) -> str:
     cliffs = [r for r in recs if r["cliff"]]
     if cliffs:
         lines += ["", "## Class-year cliffs", ""] + table(cliffs, [("Date", "date"), ("Item", "work"), ("Cliff", "cliff")])
-    done = [d for d in feed["done"] if d.get("cat") != "Course"]
+    done = [d for d in feed["done"] if d.get("cat") not in BOARD_SKIP]
     if done:
         lines += ["", "## Done", ""] + [f"- {d['date'] or ''} {d['work']}".replace("  ", " ") for d in done]
     return "\n".join(lines) + "\n"
