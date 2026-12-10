@@ -120,6 +120,11 @@ struct DHallMenuTests {
         precondition(rarity("Beef Bulgogi", history: warm).lastCall)
         precondition(!rarity("Beef Bulgogi", day: 29, history: warm).lastCall)
         precondition(rarity("Prime Rib", history: tierHistory(days: 30)).tier == .prismatic)   // day 30 is the 30th saved day
+        let dropStore = DHallStore(cache: FileManager.default.temporaryDirectory.appendingPathComponent("dhall-" + UUID().uuidString))
+        dropStore.apply(warm)
+        let drop = dropStore.nextDrop(after: "2026-10-29")
+        precondition(drop?.day == "2026-10-30" && drop?.item.name == "Prime Rib" && drop?.tier == .prismatic)  // beats the epic salmon; Bulgogi is already on
+        precondition(dropStore.nextDrop(after: "2026-10-30") == nil)
         let cold = Array(warm.suffix(20))                                                          // under 28 saved days
         precondition(rarity("Prime Rib", history: cold).tier == .key)
         print("D-hall parser, missing-date, entity, Eastern midnight, cache roundtrip, keyword, history merge and rarity tier checks passed")

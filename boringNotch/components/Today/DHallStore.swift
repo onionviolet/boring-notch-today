@@ -165,6 +165,21 @@ final class DHallStore: ObservableObject {
         keyItems(menu).compactMap { rarity($0.item, on: menu.date).tier }.max()
     }
 
+    /// The soonest prismatic dish after `day` in the saved lookahead, else the soonest epic one.
+    /// Dishes also on `day` itself are skipped: a run already being served isn't news.
+    func nextDrop(after day: String) -> (day: String, meal: String, item: DHallMenu.Item, tier: DHallTier)? {
+        let today = Set((menu(for: day)?.meals ?? []).flatMap(\.items).map { DHallSightings.normalized($0.name) })
+        var best: (day: String, meal: String, item: DHallMenu.Item, tier: DHallTier)?
+        for menu in menus where menu.date > day {
+            for key in keyItems(menu) where !today.contains(DHallSightings.normalized(key.item.name)) {
+                guard let tier = rarity(key.item, on: menu.date).tier, tier >= .epic else { continue }
+                if best == nil || tier > best!.tier { best = (menu.date, key.meal, key.item, tier) }
+                if tier == .prismatic { return best }
+            }
+        }
+        return best
+    }
+
     /// Rarity of an item as judged on `day`, using menus up to that day plus its week of lookahead.
     func rarity(_ item: DHallMenu.Item, on day: String) -> DHallRarity {
         let cacheKey = day + "\u{1}" + item.station + "\u{1}" + Self.key(item.name)

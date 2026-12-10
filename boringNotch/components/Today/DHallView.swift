@@ -103,6 +103,16 @@ struct DHallView: View {
                     HStack {
                         Text(menu.date >= DHallMenu.day(context.date) ? "The Marketplace" : "RECORDED • \(dayLabel(menu.date))")
                             .foregroundStyle(menu.date >= DHallMenu.day(context.date) ? Color.secondary : .orange)
+                        if menu.date == DHallMenu.day(context.date), let drop = store.nextDrop(after: menu.date) {
+                            Button {
+                                selectedDay = drop.day; selectedMeal = drop.meal; select(drop.item.station)
+                            } label: {
+                                HStack(spacing: 0) {
+                                    Text("Next \(DHallTierStyle.glyph(drop.tier)) \(dayLabel(drop.day)) · ").foregroundStyle(.secondary)
+                                    DHallTierStyle.name(drop.item.name, drop.tier)
+                                }.lineLimit(1)
+                            }.buttonStyle(.plain).help("Coming up: \(drop.item.name) at \(drop.meal), \(dayLabel(drop.day))")
+                        }
                         Spacer()
                         Text("Checked \(menu.checkedAt.formatted(date: .omitted, time: .shortened))").foregroundStyle(.secondary)
                     }.font(.caption2)

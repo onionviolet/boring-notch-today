@@ -7,6 +7,7 @@
 | Item | State | Owner |
 |---|---|---|
 | D-hall rarity tiers: key, rare, epic, prismatic, plus last call and cadence tooltips | Built in source 2026-12-09; installed-app check owed | [Tiers-and-roadmap-2026-12-09.md](Tiers-and-roadmap-2026-12-09.md) §2 to §5 |
+| D-hall next-drop marker (O14): on today's view, "Next ✦ Thu · Prime Rib" for the soonest prismatic (else epic) dish in the saved week that isn't already on today; tap jumps to it | Built and installed 2026-12-09 | Tiers doc §4 |
 | Human acceptance for the compact glance (O6) and haptics (O5) | Open | [Customization.md](Customization.md) |
 | Keyboard and VoiceOver check on the installed Today tab | Open | [Today.md](Today.md) |
 
@@ -15,7 +16,6 @@
 | Item | Why | Owner |
 |---|---|---|
 | D-hall sightings ledger (365 days, separate from the menu cache) | Without it, January forgets fall's rotation and every wanted dish looks new | Tiers doc R4 |
-| D-hall upcoming-drop marker in the day picker (O14) | Plan around a prismatic day; uses saved lookahead, no new fetch | Tiers doc §4 |
 | Off-notch stage N0: check the installed app on an external display with the lid closed | Lid-closed keep-awake means docked use, where there's no notch | Tiers doc §7 |
 | Off-notch stage N1: keep tab views free of notch geometry | Lets the same views move to other hosts | Tiers doc §7 |
 | Off-notch stage N2: menu bar item showing the next Today item or the best D-hall tier, opening the same views | Today and D-hall work when docked | Tiers doc §7, DHall-ideas O8 |
