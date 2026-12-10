@@ -9,7 +9,7 @@
 | D-hall rarity tiers: key, rare, epic, prismatic, plus last call and cadence tooltips | Installed 2026-12-09 (launch check passed); look in the real notch owed | [Tiers-and-roadmap-2026-12-09.md](Tiers-and-roadmap-2026-12-09.md) §2 to §5 |
 | D-hall next-drop marker (O14): on today's view, "Next ✦ Thu · Prime Rib" for the soonest prismatic (else epic) dish in the saved week that isn't already on today; tap jumps to it | Installed 2026-12-09; look in the real notch owed |  Tiers doc §4 |
 | D-hall sightings ledger (R4): `menu-sightings.json` keeps 365 days of dish sightings apart from the 60-day menu cache, so January still knows fall's rotation | Installed 2026-12-10 (launch check passed; ledger written on first D-hall open, 38 days) | Tiers doc §2 |
-| D-hall Food Dex (O13): books button in the D-hall header. Events (meals outside breakfast, lunch and dinner, kept in the ledger), wanted finds by tier, and prime-dish trends as 8 weekly bars with last and next; a 🌙 marks event days in the day picker | Built 2026-12-10; install pending | Tiers doc §4 |
+| D-hall Food Dex (O13): books button in the D-hall header. Events (meals outside breakfast, lunch and dinner, kept in the ledger), wanted finds by tier, and prime-dish trends as 8 weekly bars with last and next; a 🌙 marks event days in the day picker | Installed 2026-12-10 (launch check passed; ledger kept 38 days and holds the Dec 7 event); look in the real notch owed | Tiers doc §4 |
 | Human acceptance for the compact glance (O6) and haptics (O5) | Open | [Customization.md](Customization.md) |
 | Keyboard and VoiceOver check on the installed Today tab | Open | [Today.md](Today.md) |
 
