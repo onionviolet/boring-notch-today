@@ -6,6 +6,8 @@ final class DHallStore: ObservableObject {
     static let shared = DHallStore()
     static let horizon = 7
     static let historyDays = 60
+    /// Sightings outlive the menu cache so a break doesn't make every wanted dish look new (tiers doc R4).
+    static let ledgerDays = 365
     static let todayInterval: TimeInterval = 1800
     static let futureInterval: TimeInterval = 6 * 3600
     static let retryInterval: TimeInterval = 300
@@ -22,7 +24,7 @@ final class DHallStore: ObservableObject {
             if !oldValue.elementsEqual(menus, by: { $0.date == $1.date && $0.meals == $1.meals }) {
                 let next = Self.staples(in: menus)
                 if staples != next { staples = next; scores = [:] }
-                sightings = DHallSightings(menus: menus); familyDays = [:]; rarities = [:]
+                rememberSightings(); familyDays = [:]; rarities = [:]
             }
         }
     }
@@ -34,7 +36,7 @@ final class DHallStore: ObservableObject {
     @Published private(set) var favorites: Set<String> = Set(UserDefaults.standard.stringArray(forKey: DHallStore.favoritesKey) ?? []) { didSet { scores = [:]; rarities = [:] } }
     /// Lowercased words that mark an item as key wherever it appears, e.g. "steak" for "Grilled Flank Steak".
     @Published private(set) var keywords: [String] = UserDefaults.standard.stringArray(forKey: DHallStore.keywordsKey) ?? DHallStore.defaultKeywords { didSet { scores = [:]; rarities = [:]; familyDays = [:] } }
-    /// Where each dish was seen, for rarity tiers. Rebuilt with staples.
+    /// Where each dish was seen, for rarity tiers: the saved menus over the sightings ledger.
     private(set) var sightings = DHallSightings()
     /// Days any dish matching a watched word was seen, by word.
     private var familyDays: [String: [Int]] = [:]
@@ -45,6 +47,10 @@ final class DHallStore: ObservableObject {
     private var lastAttempt = Date.distantPast
     private var lastFutureFetch = Date.distantPast
     private let cache: URL
+    /// Next to the menu cache, e.g. menu-sightings.json.
+    private var ledger: URL {
+        cache.deletingLastPathComponent().appendingPathComponent(cache.deletingPathExtension().lastPathComponent + "-sightings.json")
+    }
 
     init(cache: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("boring.notch/DHall/menu.json")) {
@@ -56,7 +62,19 @@ final class DHallStore: ObservableObject {
         }
         // didSet doesn't run for assignments inside init.
         staples = Self.staples(in: menus)
-        sightings = DHallSightings(menus: menus)
+        if let data = try? Data(contentsOf: ledger), data.count < 4_194_304,
+           let saved = try? JSONDecoder().decode(DHallSightings.self, from: data) { sightings = saved }
+        rememberSightings()
+    }
+
+    /// Lays the saved menus over the ledger, drops sightings older than `ledgerDays` and saves the result.
+    private func rememberSightings() {
+        let today = DHallSightings.dayNumber(DHallMenu.day()) ?? 0
+        let next = sightings.overlaid(with: DHallSightings(menus: menus), from: today - Self.ledgerDays)
+        guard next != sightings || !FileManager.default.fileExists(atPath: ledger.path) else { return }
+        sightings = next
+        try? FileManager.default.createDirectory(at: ledger.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(next).write(to: ledger, options: .atomic)
     }
 
     static func key(_ name: String) -> String { name.lowercased() }
@@ -401,7 +419,7 @@ struct DHallRarity: Equatable, Sendable {
 }
 
 /// Saved days and the days each normalized dish name appeared, as day numbers.
-struct DHallSightings: Equatable, Sendable {
+struct DHallSightings: Codable, Equatable, Sendable {
     var days: [Int] = []
     var dishes: [String: [Int]] = [:]
     /// One item per normalized name, for watched-word matching.
@@ -423,6 +441,22 @@ struct DHallSightings: Equatable, Sendable {
         }
         days = Array(Set(days)).sorted()
         self.dishes = dishes.mapValues { $0.sorted() }
+    }
+
+    /// `fresh` wins on the days it covers, so a re-fetched day can drop a dish; other days come from `self` if on or after `cutoff`.
+    func overlaid(with fresh: DHallSightings, from cutoff: Int) -> DHallSightings {
+        let covered = Set(fresh.days)
+        var result = DHallSightings()
+        result.days = Array(Set(days.filter { $0 >= cutoff && !covered.contains($0) } + fresh.days)).sorted()
+        for (name, seen) in dishes {
+            let kept = seen.filter { $0 >= cutoff && !covered.contains($0) }
+            if !kept.isEmpty { result.dishes[name] = kept; result.samples[name] = samples[name] }
+        }
+        for (name, seen) in fresh.dishes {
+            result.dishes[name] = Array(Set((result.dishes[name] ?? []) + seen)).sorted()
+            result.samples[name] = fresh.samples[name] ?? result.samples[name]
+        }
+        return result
     }
 
     /// Grouping key: lowercase, "w/" as "with", punctuation dropped. Separate from `DHallStore.key`, which stars use.

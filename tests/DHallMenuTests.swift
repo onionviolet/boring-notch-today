@@ -125,9 +125,23 @@ struct DHallMenuTests {
         let drop = dropStore.nextDrop(after: "2026-10-29")
         precondition(drop?.day == "2026-10-30" && drop?.item.name == "Prime Rib" && drop?.tier == .prismatic)  // beats the epic salmon; Bulgogi is already on
         precondition(dropStore.nextDrop(after: "2026-10-30") == nil)
+        // Sightings ledger (R4): a day the menu cache trimmed stays known; a re-fetched day can drop a dish.
+        let ledgerCache = FileManager.default.temporaryDirectory.appendingPathComponent("dhall-" + UUID().uuidString + "/menu.json")
+        let ledgerStore = DHallStore(cache: ledgerCache)
+        ledgerStore.apply(warm)
+        var refetched = Array(warm.suffix(5))
+        refetched[3].meals[0].items.removeAll { $0.name == "Chicken Katsu" }
+        ledgerStore.apply(refetched)
+        precondition(ledgerStore.sightings.days.count == 31)
+        precondition(ledgerStore.rarity(item("Prime Rib"), on: refetched[3].date).tier == .prismatic)    // still warm from the ledger
+        precondition(ledgerStore.sightings.dishes["chicken katsu"] == nil)
+        let reopened = DHallStore(cache: ledgerCache)                                                     // no menu cache written
+        precondition(reopened.menus.isEmpty && reopened.sightings == ledgerStore.sightings)
+        let saved = DHallSightings(menus: warm), cutoff = DHallSightings.dayNumber("2026-10-11")!
+        precondition(saved.overlaid(with: DHallSightings(), from: cutoff).days.first == cutoff)
         let cold = Array(warm.suffix(20))                                                          // under 28 saved days
         precondition(rarity("Prime Rib", history: cold).tier == .key)
-        print("D-hall parser, missing-date, entity, Eastern midnight, cache roundtrip, keyword, history merge and rarity tier checks passed")
+        print("D-hall parser, missing-date, entity, Eastern midnight, cache roundtrip, keyword, history merge, rarity tier and sightings ledger checks passed")
         if CommandLine.arguments.contains("--live") {
             let store = DHallStore()
             await store.refresh()

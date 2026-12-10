@@ -40,7 +40,7 @@ Rules:
 - **Normalized name**: lowercase, `w/` becomes `with`, punctuation stripped, spaces collapsed. A separate grouping key; `DHallStore.key()` stays unchanged so existing stars still match.
 - **Warm-up**: no tier above Key until 28 saved days on or before the judged day (two rotations). With 21 days, the replay gave 8 prismatics in week 47, because second-cycle dishes still looked new.
 - **Judged as of its own date**: each day is scored with menus up to that day plus its 7-day lookahead. A recorded Prime Rib day stays prismatic when you browse back.
-- **Break reset (R4)**: after winter break, history is trimmed at 60 days (`historyDays`), so January may forget fall's rotation and everything wanted looks new. Fix: keep a small sightings ledger (normalized name to dates, 365 days) separate from the 2 MB menu cache. That ledger also seeds a Food Dex later (O13).
+- **Break reset (R4)**: after winter break, history is trimmed at 60 days (`historyDays`), so January may forget fall's rotation and everything wanted looks new. Fix: keep a small sightings ledger (normalized name to dates, 365 days) separate from the 2 MB menu cache. That ledger also seeds a Food Dex later (O13). Built 2026-12-10: `menu-sightings.json` beside the menu cache; saved menus win on the days they cover, other days stay until 365 days old. It starts from what the cache holds (38 days from Oct 27); nothing earlier was ever saved.
 
 ### Replay without hindsight
 
