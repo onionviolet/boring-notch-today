@@ -139,9 +139,28 @@ struct DHallMenuTests {
         precondition(reopened.menus.isEmpty && reopened.sightings == ledgerStore.sightings)
         let saved = DHallSightings(menus: warm), cutoff = DHallSightings.dayNumber("2026-10-11")!
         precondition(saved.overlaid(with: DHallSightings(), from: cutoff).days.first == cutoff)
+        // Food Dex: events live in the ledger, old ledgers still decode, gaps and the future aren't counted as seen.
+        let oldShape = #"{"days":[1],"dishes":{"hamburger":[1]},"samples":{}}"#
+        precondition((try? JSONDecoder().decode(DHallSightings.self, from: Data(oldShape.utf8)))?.events == [])
+        var withEvent = warm
+        withEvent[28].meals.append(.init(id: 99, name: "Midnight Breakfast", items: [item("French Toast Sticks", "Global Kitchen"), item("Ketchup", "Condiments")]))
+        let dexStore = DHallStore(cache: FileManager.default.temporaryDirectory.appendingPathComponent("dhall-" + UUID().uuidString + "/menu.json"))
+        dexStore.apply(withEvent)
+        precondition(dexStore.sightings.events.map(\.meal) == ["Midnight Breakfast"] && dexStore.sightings.events[0].dishes == ["French Toast Sticks"])
+        dexStore.apply(Array(withEvent.suffix(2)))                                            // day 29 left the menu cache
+        precondition(dexStore.sightings.events.count == 1)
+        dexStore.apply(Array(warm.suffix(3)))                                                 // day 29 re-fetched without the event
+        precondition(dexStore.sightings.events.isEmpty)
+        let day30 = DHallSightings.dayNumber(warm[29].date)!
+        precondition(DHallSightings.date(day30) == warm[29].date)
+        let finds = dexStore.dexFinds(today: warm[28].date)                                   // Prime Rib first shows on day 30
+        precondition(!finds.contains { $0.item.name == "Prime Rib" } && finds.contains { $0.item.name == "Beef Bulgogi" })
+        precondition(dexStore.dexFinds(today: warm[29].date).map(\.item.name) == ["Beef Bulgogi", "Prime Rib", "Grilled Salmon", "Popcorn Shrimp"])
+        let gappy = DHallStore.trend("shrimp", days: [day30 - 20, day30 + 2], known: [day30 - 20] + Array(day30 - 6...day30), today: day30)
+        precondition(gappy.weeks.suffix(3) == [nil, nil, 0] && gappy.last == day30 - 20 && gappy.next == day30 + 2 && gappy.runs == 1)
         let cold = Array(warm.suffix(20))                                                          // under 28 saved days
         precondition(rarity("Prime Rib", history: cold).tier == .key)
-        print("D-hall parser, missing-date, entity, Eastern midnight, cache roundtrip, keyword, history merge, rarity tier and sightings ledger checks passed")
+        print("D-hall parser, missing-date, entity, Eastern midnight, cache roundtrip, keyword, history merge, rarity tier, sightings ledger and Food Dex checks passed")
         if CommandLine.arguments.contains("--live") {
             let store = DHallStore()
             await store.refresh()

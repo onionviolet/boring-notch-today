@@ -8,6 +8,8 @@ struct DHallView: View {
     @AppStorage("dhall.meal") private var selectedMeal = ""
     @AppStorage("dhall.station") private var selectedStation = "All"
     @State private var searching = false
+    /// `--dhall-dex` opens the Dex at launch, for preview captures.
+    @State private var dexOpen = ProcessInfo.processInfo.arguments.contains("--dhall-dex")
     @State private var showExtras = false
     @State private var jumpRequest = UUID()
     private static let topID = "dhall.top", moreID = "dhall.more"
@@ -87,7 +89,8 @@ struct DHallView: View {
     private func pickerLabel(_ menu: DHallMenu) -> String {
         let count = store.keyItems(menu).count
         let glyph = store.bestTier(menu).map(DHallTierStyle.glyph) ?? ""
-        return dayLabel(menu.date) + (count == 0 ? "" : " ★\(count)") + (glyph.isEmpty ? "" : " " + glyph)
+        let event = menu.meals.contains { DHallEvent.isEvent($0.name) } ? " " + Self.eventGlyph(menu.meals.first { DHallEvent.isEvent($0.name) }!.name) : ""
+        return dayLabel(menu.date) + (count == 0 ? "" : " ★\(count)") + (glyph.isEmpty ? "" : " " + glyph) + event
     }
 
     var body: some View {
@@ -99,6 +102,8 @@ struct DHallView: View {
                         .textFieldStyle(.roundedBorder).controlSize(.small).font(.caption)
                         .focused($searchFocused)
                     results
+                } else if dexOpen {
+                    dex(DHallMenu.day(context.date))
                 } else if let menu {
                     HStack {
                         Text(menu.date >= DHallMenu.day(context.date) ? "The Marketplace" : "RECORDED • \(dayLabel(menu.date))")
@@ -178,7 +183,9 @@ struct DHallView: View {
             }
             Spacer()
             if store.refreshing { ProgressView().controlSize(.small) }
-            Button { searching.toggle() } label: { Image(systemName: searching ? "xmark.circle" : "magnifyingglass") }
+            Button { dexOpen.toggle(); searching = false } label: { Image(systemName: dexOpen ? "books.vertical.fill" : "books.vertical") }
+                .buttonStyle(.plain).help("Food Dex: events, prime-dish trends and wanted finds")
+            Button { searching.toggle(); dexOpen = false } label: { Image(systemName: searching ? "xmark.circle" : "magnifyingglass") }
                 .buttonStyle(.plain).help("Search items across days")
             Button { Task { await store.refresh() } } label: { Image(systemName: "arrow.clockwise") }
                 .buttonStyle(.plain).disabled(store.refreshing).help("Refresh the Marketplace menus")
@@ -210,6 +217,114 @@ struct DHallView: View {
                 }.padding(.horizontal, 4).padding(.vertical, 4)
             }
         }
+    }
+
+    static func eventGlyph(_ meal: String) -> String {
+        ["midnight", "late"].contains(where: meal.lowercased().contains) ? "🌙" : "🎉"
+    }
+
+    /// Mid-sentence day label: "last today", "last Thu Dec 3".
+    private func dayText(_ day: Int) -> String {
+        let label = dayLabel(DHallSightings.date(day))
+        return ["Today", "Tomorrow", "Yesterday"].contains(label) ? label.lowercased() : label
+    }
+
+    /// Opens a saved day and meal from the Dex; days the menu cache already dropped stay read-only.
+    private func open(_ day: Int, meal: String?, station: String? = nil) {
+        let date = DHallSightings.date(day)
+        guard store.menu(for: date) != nil else { return }
+        selectedDay = date
+        if let meal { selectedMeal = meal }
+        if let station { select(station) }
+        dexOpen = false
+    }
+
+    private func dexHeading(_ title: String, _ detail: String) -> some View {
+        (Text(title).font(.caption.weight(.semibold)) + Text("  " + detail).font(.caption2).foregroundStyle(.secondary))
+    }
+
+    /// Food Dex (tiers doc O13): what the sightings ledger knows. Only days up to today count as seen.
+    private func dex(_ today: String) -> some View {
+        let index = store.sightings
+        let now = DHallSightings.dayNumber(today) ?? 0
+        let saved = index.days.filter { $0 <= now }
+        let dishes = index.dishes.filter { ($0.value.first ?? .max) <= now && !DHallStore.isSelfServe(index.samples[$0.key]?.station ?? "") }.count
+        let events = index.events.sorted { ($0.day, $0.meal) > ($1.day, $1.meal) }
+        let trends = store.trends(today: today)
+        let finds = store.dexFinds(today: today)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("\(dishes) hot-line dishes seen over \(saved.count) saved days" + (saved.first.map { " since " + DHallSightings.label($0) } ?? ""))
+                    .font(.caption2).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    dexHeading("Events", "meals outside breakfast, lunch and dinner")
+                    if events.isEmpty { Text("None on record yet.").font(.caption2).foregroundStyle(.secondary) }
+                    ForEach(Array(events.enumerated()), id: \.offset) { _, event in
+                        Button { open(event.day, meal: event.meal) } label: {
+                            VStack(alignment: .leading, spacing: 1) {
+                                HStack(spacing: 4) {
+                                    Text("\(Self.eventGlyph(event.meal)) \(event.meal)").font(.caption)
+                                    Text(dayText(event.day)).font(.caption2).foregroundStyle(.secondary)
+                                    if event.day > now { Text("upcoming").font(.caption2).foregroundStyle(.orange) }
+                                }
+                                Text(event.dishes.prefix(6).joined(separator: ", ")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }.buttonStyle(.plain).help(event.dishes.joined(separator: ", "))
+                    }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    dexHeading("Wanted finds", "starred or watched dishes, tier as of their latest day")
+                    if finds.isEmpty { Text("No rare or better finds yet.").font(.caption2).foregroundStyle(.secondary) }
+                    ForEach([DHallTier.prismatic, .epic, .rare], id: \.self) { tier in
+                        let group = finds.filter { $0.tier == tier }
+                        if !group.isEmpty {
+                            HStack(alignment: .top, spacing: 6) {
+                                Text("\(tier == .rare ? "◇" : DHallTierStyle.glyph(tier)) \(group.count)").font(.caption2).foregroundStyle(DHallTierStyle.color(tier))
+                                    .frame(width: 30, alignment: .leading).help(tier.label)
+                                DHallFlow(spacing: 4) {
+                                    ForEach(group, id: \.item.name) { find in
+                                        Button { open(find.last, meal: nil, station: find.item.station) } label: {
+                                            DHallTierStyle.name(find.item.name, tier).font(.caption2).lineLimit(1)
+                                                .padding(.horizontal, 4).padding(.vertical, 1).modifier(DHallTierStyle(tier: tier))
+                                        }.buttonStyle(.plain).help(findHelp(find, start: index.days.first))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    dexHeading("Prime trends", "days served per week, last \(DHallStore.trendWeeks) weeks · ◦ no saved menus")
+                    ForEach(trends, id: \.name) { trend in
+                        HStack(spacing: 8) {
+                            Text(trend.name).font(.caption2).lineLimit(1).frame(width: 96, alignment: .leading)
+                            HStack(alignment: .bottom, spacing: 2) {
+                                ForEach(Array(trend.weeks.enumerated()), id: \.offset) { _, week in
+                                    if let week {
+                                        RoundedRectangle(cornerRadius: 1).fill(week > 0 ? Color.yellow.opacity(0.85) : Color.secondary.opacity(0.25))
+                                            .frame(width: 6, height: 2 + CGFloat(min(week, 4)) * 3)
+                                    } else {
+                                        Circle().stroke(Color.secondary.opacity(0.5), lineWidth: 0.5).frame(width: 4, height: 4).frame(width: 6)
+                                    }
+                                }
+                            }.frame(height: 14, alignment: .bottom)
+                                .help(trend.weeks.map { $0.map(String.init) ?? "–" }.joined(separator: " · ") + " (oldest first)")
+                            (Text(trend.last.map { "last " + dayText($0) } ?? "not served yet")
+                             + Text(trend.next.map { " · next " + dayText($0) } ?? "").foregroundStyle(.orange)
+                             + Text(trend.runs > 0 ? " · \(trend.runs) run\(trend.runs == 1 ? "" : "s")" : ""))
+                                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 2)
+        }
+    }
+
+    /// First-seen dates inside the record's opening weeks are artifacts of when saving began.
+    private func findHelp(_ find: DHallDexEntry, start: Int?) -> String {
+        let first = start.map { find.first < $0 + DHallStore.warmUpDays } == true
+            ? "On record since \(DHallSightings.label(start!))" : "First seen \(DHallSightings.label(find.first))"
+        return [find.tier.label, first, "\(find.runs) run\(find.runs == 1 ? "" : "s")", "last \(dayText(find.last))"].joined(separator: " • ")
     }
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespaces) }

@@ -80,7 +80,7 @@ Ranked by value for cost. Effects play **once per item per day**, the first time
 |---|---|---|
 | O11 | **Last call**: a desired item on today and yesterday, absent from saved tomorrow ("⏳ last day"). Fired for Beef Bulgogi 11/17 and Baked Salmon 12/10 in replay. | Saved menus |
 | O12 | **Rotation cadence** in the tooltip: "Every ~2 weeks · last Nov 14". Optional "likely back ~Dec 18" once two intervals agree; must skip break gaps. | Saved menus, F8 |
-| O13 | **Food Dex**: every dish seen, first-seen date, runs, tier, % of rotation collected. Needs the R4 ledger. | Ledger |
+| O13 | **Food Dex**: every dish seen, first-seen date, runs, tier, % of rotation collected. Needs the R4 ledger. Built 2026-12-10 with changes: Weibao added events (Midnight Breakfast) and prime-dish trends. Dropped "% collected" (no eating data, so it would only mean "seen"), trend arrows (weekly counts like 2,0,2,2,0,3,0 are noise), and the full 833-dish list (mostly sides). First-seen dates inside the record's first 28 days read "On record since Oct 27". Weeks with under 3 saved days show as no data, not zero. | Ledger |
 | O14 | **Upcoming drop**: the day picker marks lookahead days holding a prismatic ("Thu ✦"). Works today without app refresh. | Saved menus |
 | O15 | **Theme night badge** (F7): a day where Global Kitchen and two other stations share one cuisine. Detection is guesswork; defer. | Saved menus |
 

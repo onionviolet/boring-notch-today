@@ -160,7 +160,7 @@ final class DHallStore: ObservableObject {
     }
 
     /// Self-serve lines (salad bar, drinks, condiments) fold behind one row; the hot line shows first.
-    static func isSelfServe(_ station: String) -> Bool {
+    nonisolated static func isSelfServe(_ station: String) -> Bool {
         let name = station.lowercased()
         return ["salad", "fruit", "yogurt", "topping", "cereal", "fountain", "beverage", "condiment", "coffee",
                 "milk", "spread", "allergen", "ice cream"].contains(where: name.contains)
@@ -196,6 +196,44 @@ final class DHallStore: ObservableObject {
             }
         }
         return best
+    }
+
+    /// Wanted hot-line dishes seen on or before `today`, judged at their latest sighting so the Dex matches the key strip.
+    func dexFinds(today: String) -> [DHallDexEntry] {
+        guard let now = DHallSightings.dayNumber(today) else { return [] }
+        var found: [DHallDexEntry] = []
+        for (name, sample) in sightings.samples where !Self.isSelfServe(sample.station) && score(sample) >= 2 {
+            let seen = (sightings.dishes[name] ?? []).filter { $0 <= now }
+            guard let first = seen.first, let last = seen.last,
+                  let tier = rarity(sample, on: DHallSightings.date(last)).tier, tier > .key else { continue }
+            found.append(DHallDexEntry(item: sample, tier: tier, first: first, last: last, runs: DHallSightings.runStarts(seen).count))
+        }
+        return found.sorted { ($0.tier, $0.last, $1.item.name) > ($1.tier, $1.last, $0.item.name) }
+    }
+
+    /// Watched words and starred dishes with any sighting, most recently served first.
+    func trends(today: String) -> [DHallTrend] {
+        guard let now = DHallSightings.dayNumber(today) else { return [] }
+        let rows = keywords.map { ($0, days(forFamily: $0)) }
+            + favorites.sorted().filter { !keywords.contains($0) }.map { ($0, sightings.dishes[DHallSightings.normalized($0)] ?? []) }
+        return rows.filter { !$0.1.isEmpty }
+            .map { Self.trend($0.0, days: $0.1, known: sightings.days, today: now) }
+            .sorted { ($0.last ?? .min, $0.name) > ($1.last ?? .min, $1.name) }
+    }
+
+    static let trendWeeks = 8
+
+    /// Days served in each of the last `trendWeeks` 7-day windows ending today, oldest first.
+    /// A window with fewer than 3 saved days is nil (no data), so a break never reads as zero.
+    static func trend(_ name: String, days: [Int], known: [Int], today: Int) -> DHallTrend {
+        let weeks: [Int?] = (0..<trendWeeks).map { index in
+            let end = today - 7 * (trendWeeks - 1 - index), window = (end - 6)...end
+            guard known.filter(window.contains).count >= 3 else { return nil }
+            return days.filter(window.contains).count
+        }
+        let past = days.filter { $0 <= today }
+        return DHallTrend(name: name, weeks: weeks, last: past.last, next: days.first { $0 > today },
+                          runs: DHallSightings.runStarts(past).count)
     }
 
     /// Rarity of an item as judged on `day`, using menus up to that day plus its week of lookahead.
@@ -410,6 +448,32 @@ enum DHallTier: Int, Comparable, Sendable {
     }
 }
 
+struct DHallDexEntry: Equatable, Sendable {
+    var item: DHallMenu.Item
+    var tier: DHallTier
+    var first: Int
+    var last: Int
+    var runs: Int
+}
+
+struct DHallTrend: Equatable, Sendable {
+    var name: String
+    var weeks: [Int?]
+    var last: Int?
+    var next: Int?
+    var runs: Int
+}
+
+/// A meal outside breakfast, brunch, lunch and dinner, e.g. Midnight Breakfast in exam week.
+struct DHallEvent: Codable, Equatable, Sendable {
+    var day: Int
+    var meal: String
+    /// Hot-line dish names, in posted order.
+    var dishes: [String]
+
+    static func isEvent(_ meal: String) -> Bool { !["breakfast", "brunch", "lunch", "dinner"].contains(meal.lowercased()) }
+}
+
 struct DHallRarity: Equatable, Sendable {
     var tier: DHallTier?
     /// On today and yesterday, gone from the saved menu tomorrow.
@@ -424,6 +488,17 @@ struct DHallSightings: Codable, Equatable, Sendable {
     var dishes: [String: [Int]] = [:]
     /// One item per normalized name, for watched-word matching.
     var samples: [String: DHallMenu.Item] = [:]
+    /// Kept in the ledger because meal names leave with the 60-day menu cache.
+    var events: [DHallEvent] = []
+
+    private enum CodingKeys: String, CodingKey { case days, dishes, samples, events }
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        days = try container.decode([Int].self, forKey: .days)
+        dishes = try container.decode([String: [Int]].self, forKey: .dishes)
+        samples = try container.decode([String: DHallMenu.Item].self, forKey: .samples)
+        events = try container.decodeIfPresent([DHallEvent].self, forKey: .events) ?? []   // ledgers from before events
+    }
 
     init() {}
     init(menus: [DHallMenu]) {
@@ -431,6 +506,11 @@ struct DHallSightings: Codable, Equatable, Sendable {
         for menu in menus {
             guard let day = Self.dayNumber(menu.date) else { continue }
             days.append(day)
+            for meal in menu.meals where DHallEvent.isEvent(meal.name) {
+                var names: [String] = []
+                for item in meal.items where !DHallStore.isSelfServe(item.station) && !names.contains(item.name) { names.append(item.name) }
+                events.append(DHallEvent(day: day, meal: meal.name, dishes: names))
+            }
             for meal in menu.meals {
                 for item in meal.items {
                     let name = Self.normalized(item.name)
@@ -456,6 +536,7 @@ struct DHallSightings: Codable, Equatable, Sendable {
             result.dishes[name] = Array(Set((result.dishes[name] ?? []) + seen)).sorted()
             result.samples[name] = fresh.samples[name] ?? result.samples[name]
         }
+        result.events = (events.filter { $0.day >= cutoff && !covered.contains($0.day) } + fresh.events).sorted { ($0.day, $0.meal) < ($1.day, $1.meal) }
         return result
     }
 
@@ -494,6 +575,12 @@ struct DHallSightings: Codable, Equatable, Sendable {
         let parts = day.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3, let date = utc.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else { return nil }
         return Int((date.timeIntervalSince1970 / 86400).rounded())
+    }
+
+    /// yyyy-MM-dd for a day number, the inverse of `dayNumber`.
+    static func date(_ day: Int) -> String {
+        let parts = utc.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: Double(day) * 86400))
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
     static func label(_ day: Int) -> String { labeler.string(from: Date(timeIntervalSince1970: Double(day) * 86400)) }
