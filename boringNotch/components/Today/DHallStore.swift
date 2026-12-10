@@ -22,6 +22,7 @@ final class DHallStore: ObservableObject {
             if !oldValue.elementsEqual(menus, by: { $0.date == $1.date && $0.meals == $1.meals }) {
                 let next = Self.staples(in: menus)
                 if staples != next { staples = next; scores = [:] }
+                sightings = DHallSightings(menus: menus); familyDays = [:]; rarities = [:]
             }
         }
     }
@@ -30,9 +31,15 @@ final class DHallStore: ObservableObject {
     @Published private(set) var refreshing = false
     @Published private(set) var notice: String?
     /// Lowercased item names the user starred.
-    @Published private(set) var favorites: Set<String> = Set(UserDefaults.standard.stringArray(forKey: DHallStore.favoritesKey) ?? []) { didSet { scores = [:] } }
+    @Published private(set) var favorites: Set<String> = Set(UserDefaults.standard.stringArray(forKey: DHallStore.favoritesKey) ?? []) { didSet { scores = [:]; rarities = [:] } }
     /// Lowercased words that mark an item as key wherever it appears, e.g. "steak" for "Grilled Flank Steak".
-    @Published private(set) var keywords: [String] = UserDefaults.standard.stringArray(forKey: DHallStore.keywordsKey) ?? DHallStore.defaultKeywords { didSet { scores = [:] } }
+    @Published private(set) var keywords: [String] = UserDefaults.standard.stringArray(forKey: DHallStore.keywordsKey) ?? DHallStore.defaultKeywords { didSet { scores = [:]; rarities = [:]; familyDays = [:] } }
+    /// Where each dish was seen, for rarity tiers. Rebuilt with staples.
+    private(set) var sightings = DHallSightings()
+    /// Days any dish matching a watched word was seen, by word.
+    private var familyDays: [String: [Int]] = [:]
+    /// Rarity by day, station and name; cleared with `scores`.
+    private var rarities: [String: DHallRarity] = [:]
     /// Scores by station and name; the view asks for thousands per redraw, and each one was a regex pass.
     private var scores: [String: Int] = [:]
     private var lastAttempt = Date.distantPast
@@ -49,6 +56,7 @@ final class DHallStore: ObservableObject {
         }
         // didSet doesn't run for assignments inside init.
         staples = Self.staples(in: menus)
+        sightings = DHallSightings(menus: menus)
     }
 
     static func key(_ name: String) -> String { name.lowercased() }
@@ -67,13 +75,16 @@ final class DHallStore: ObservableObject {
     }
 
     /// Keywords skip condiment-like stations, topping bars and bare sauces so "steak" doesn't flag A-1 Steak Sauce.
-    static func matchesKeyword(_ item: DHallMenu.Item, _ keywords: [String]) -> Bool {
+    static func matchesKeyword(_ item: DHallMenu.Item, _ keywords: [String]) -> Bool { !matchedKeywords(item, keywords).isEmpty }
+
+    /// The watched words an item matches, after the condiment and sauce exclusions.
+    static func matchedKeywords(_ item: DHallMenu.Item, _ keywords: [String]) -> [String] {
         let station = item.station.lowercased(), name = item.name.lowercased()
-        if ["condiment", "topping", "dressing", "spread", "addition"].contains(where: station.contains) { return false }
-        if name.contains("topping bar") { return false }
+        if ["condiment", "topping", "dressing", "spread", "addition"].contains(where: station.contains) { return [] }
+        if name.contains("topping bar") { return [] }
         let dish = name.contains(" with ") || name.contains("w/") || name.contains("&")
-        if !dish, ["sauce", "seasoning", "dressing", "gravy", "marinade"].contains(where: name.hasSuffix) { return false }
-        return keywords.contains { containsWord(name, $0) }
+        if !dish, ["sauce", "seasoning", "dressing", "gravy", "marinade"].contains(where: name.hasSuffix) { return [] }
+        return keywords.filter { containsWord(name, $0) }
     }
 
     /// Same as matching `\bword`, without compiling a regex per call.
@@ -136,16 +147,82 @@ final class DHallStore: ObservableObject {
         return ["salad", "fruit", "yogurt", "topping", "cereal", "fountain", "beverage", "condiment", "coffee",
                 "milk", "spread", "allergen", "ice cream"].contains(where: name.contains)
     }
-    /// Key items for a day, one entry per name, best first and then in meal order.
+    /// Key items for a day, one entry per name, highest tier first, then best score, then meal order.
     func keyItems(_ menu: DHallMenu) -> [(meal: String, item: DHallMenu.Item)] {
         var seen: Set<String> = []
         let found = menu.meals.flatMap { meal in
             meal.items.filter { isKey($0) && seen.insert(Self.key($0.name)).inserted }.map { (meal: meal.name, item: $0) }
         }
+        let rank = { (item: DHallMenu.Item) in (self.rarity(item, on: menu.date).tier?.rawValue ?? -1, self.score(item)) }
         return found.enumerated().sorted { a, b in
-            let (sa, sb) = (score(a.element.item), score(b.element.item))
-            return sa != sb ? sa > sb : a.offset < b.offset
+            let (ra, rb) = (rank(a.element.item), rank(b.element.item))
+            return ra != rb ? ra > rb : a.offset < b.offset
         }.map(\.element)
+    }
+
+    /// The best tier among a day's key items, for the day picker glyph.
+    func bestTier(_ menu: DHallMenu) -> DHallTier? {
+        keyItems(menu).compactMap { rarity($0.item, on: menu.date).tier }.max()
+    }
+
+    /// Rarity of an item as judged on `day`, using menus up to that day plus its week of lookahead.
+    func rarity(_ item: DHallMenu.Item, on day: String) -> DHallRarity {
+        let cacheKey = day + "\u{1}" + item.station + "\u{1}" + Self.key(item.name)
+        if let known = rarities[cacheKey] { return known }
+        guard let number = DHallSightings.dayNumber(day) else { return DHallRarity() }
+        let result = Self.rarity(of: item, on: number, starred: isFavorite(item.name),
+                                 words: Self.matchedKeywords(item, keywords), index: sightings) { [self] word in days(forFamily: word) }
+        rarities[cacheKey] = result
+        return result
+    }
+
+    private func days(forFamily word: String) -> [Int] {
+        if let known = familyDays[word] { return known }
+        var days: Set<Int> = []
+        for (name, sample) in sightings.samples where !Self.matchedKeywords(sample, [word]).isEmpty {
+            days.formUnion(sightings.dishes[name] ?? [])
+        }
+        let result = days.sorted()
+        familyDays[word] = result
+        return result
+    }
+
+    static let warmUpDays = 28
+    static let regularShare = 0.15
+
+    /// Tier rules (docs/Tiers-and-roadmap-2026-12-09.md §2). Only starred or watched items get a tier.
+    /// `family` returns every day a dish matching the watched word was seen.
+    static func rarity(of item: DHallMenu.Item, on day: Int, starred: Bool, words: [String],
+                       index: DHallSightings, family: (String) -> [Int]) -> DHallRarity {
+        let cutoff = day + DHallStore.horizon - 1
+        let known = index.days.filter { $0 <= cutoff }.count
+        let seen = (index.dishes[DHallSightings.normalized(item.name)] ?? []).filter { $0 <= cutoff }
+        let starts = DHallSightings.runStarts(seen)
+        let warm = index.days.filter { $0 <= day }.count >= warmUpDays
+        let regular = known == 0 || Double(seen.count) >= Double(known) * regularShare
+        var tier: DHallTier?
+        if starred || !words.isEmpty {
+            if !warm || regular { tier = .key }
+            else if starts.count == 1 && seen.count <= 4 {
+                let rareFamily = words.contains { DHallSightings.runStarts(family($0).filter { $0 <= cutoff }).count <= 2 }
+                tier = starred || rareFamily ? .prismatic : .epic
+            } else { tier = .rare }
+        }
+        let days = Set(seen)
+        let lastCall = tier != nil && days.contains(day) && days.contains(day - 1)
+            && index.days.contains(day + 1) && !days.contains(day + 1)
+        var note: String?
+        if warm && !regular && days.contains(day) {
+            let current = starts.last { $0 <= day } ?? day
+            let earlier = starts.filter { $0 < current }
+            if starts.count == 1 { note = "First time on record" }
+            else {
+                let gap = zip(starts, starts.dropFirst()).map { $1 - $0 }.min() ?? 0
+                let every = gap >= 10 ? "Every ~\(Int((Double(gap) / 7).rounded())) weeks" : "Every ~\(gap) days"
+                note = earlier.last.map { every + " · last " + DHallSightings.label($0) } ?? every
+            }
+        }
+        return DHallRarity(tier: tier, lastCall: lastCall, note: note)
     }
 
     /// Newer menus replace same-date ones; older days are kept as history and trimmed after `historyDays`.
@@ -284,4 +361,91 @@ private enum DHallClient {
               let html = panel["html"] as? String else { throw DHallStore.MenuError.changed }
         return html
     }
+}
+
+/// Rarity tiers for starred and watched items, lowest to highest.
+enum DHallTier: Int, Comparable, Sendable {
+    case key, rare, epic, prismatic
+    static func < (a: DHallTier, b: DHallTier) -> Bool { a.rawValue < b.rawValue }
+    var label: String {
+        switch self {
+        case .key: return "Key"
+        case .rare: return "Rare: in the two-week rotation"
+        case .epic: return "Epic: a new dish of a common kind"
+        case .prismatic: return "Prismatic: rare and wanted"
+        }
+    }
+}
+
+struct DHallRarity: Equatable, Sendable {
+    var tier: DHallTier?
+    /// On today and yesterday, gone from the saved menu tomorrow.
+    var lastCall = false
+    /// Cadence or first sighting, for the tooltip.
+    var note: String?
+}
+
+/// Saved days and the days each normalized dish name appeared, as day numbers.
+struct DHallSightings: Equatable, Sendable {
+    var days: [Int] = []
+    var dishes: [String: [Int]] = [:]
+    /// One item per normalized name, for watched-word matching.
+    var samples: [String: DHallMenu.Item] = [:]
+
+    init() {}
+    init(menus: [DHallMenu]) {
+        var dishes: [String: Set<Int>] = [:]
+        for menu in menus {
+            guard let day = Self.dayNumber(menu.date) else { continue }
+            days.append(day)
+            for meal in menu.meals {
+                for item in meal.items {
+                    let name = Self.normalized(item.name)
+                    dishes[name, default: []].insert(day)
+                    if samples[name] == nil { samples[name] = item }
+                }
+            }
+        }
+        days = Array(Set(days)).sorted()
+        self.dishes = dishes.mapValues { $0.sorted() }
+    }
+
+    /// Grouping key: lowercase, "w/" as "with", punctuation dropped. Separate from `DHallStore.key`, which stars use.
+    static func normalized(_ name: String) -> String {
+        let lowered = name.lowercased().replacingOccurrences(of: "w/", with: "with ")
+        let kept = lowered.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) || $0 == "&" ? Character($0) : " " }
+        return String(kept).split(separator: " ").joined(separator: " ")
+    }
+
+    /// A run is a stretch of appearances with gaps of at most 3 days, e.g. a three-day Global Kitchen theme.
+    static func runStarts(_ days: [Int]) -> [Int] {
+        var starts: [Int] = [], previous: Int?
+        for day in days.sorted() {
+            if previous.map({ day - $0 > 3 }) ?? true { starts.append(day) }
+            previous = day
+        }
+        return starts
+    }
+
+    private static let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
+    private static let labeler: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "MMM d"
+        return formatter
+    }()
+
+    /// Days since 1970 for a yyyy-MM-dd menu date.
+    static func dayNumber(_ day: String) -> Int? {
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, let date = utc.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else { return nil }
+        return Int((date.timeIntervalSince1970 / 86400).rounded())
+    }
+
+    static func label(_ day: Int) -> String { labeler.string(from: Date(timeIntervalSince1970: Double(day) * 86400)) }
 }

@@ -1,0 +1,37 @@
+# Roadmap
+
+*Index of what's next for the fork. Created 2026-12-09 at Weibao's request ("build both": the tier slice and this roadmap with a README block). Each row points to the doc that owns the details; this file only orders them. A stage marked "decision" needs Weibao's dated yes before it binds.*
+
+## Now
+
+| Item | State | Owner |
+|---|---|---|
+| D-hall rarity tiers: key, rare, epic, prismatic, plus last call and cadence tooltips | Built in source 2026-12-09; installed-app check owed | [Tiers-and-roadmap-2026-12-09.md](Tiers-and-roadmap-2026-12-09.md) §2 to §5 |
+| Human acceptance for the compact glance (O6) and haptics (O5) | Open | [Customization.md](Customization.md) |
+| Keyboard and VoiceOver check on the installed Today tab | Open | [Today.md](Today.md) |
+
+## Next
+
+| Item | Why | Owner |
+|---|---|---|
+| D-hall sightings ledger (365 days, separate from the menu cache) | Without it, January forgets fall's rotation and every wanted dish looks new | Tiers doc R4 |
+| D-hall upcoming-drop marker in the day picker (O14) | Plan around a prismatic day; uses saved lookahead, no new fetch | Tiers doc §4 |
+| Off-notch stage N0: check the installed app on an external display with the lid closed | Lid-closed keep-awake means docked use, where there's no notch | Tiers doc §7 |
+| Off-notch stage N1: keep tab views free of notch geometry | Lets the same views move to other hosts | Tiers doc §7 |
+| Off-notch stage N2: menu bar item showing the next Today item or the best D-hall tier, opening the same views | Today and D-hall work when docked | Tiers doc §7, DHall-ideas O8 |
+
+## Later
+
+| Item | Owner |
+|---|---|
+| D-hall Food Dex (O13), reveal flip (E7), opt-in haptic tick (E9) | Tiers doc §3, §4 |
+| Closed-notch D-hall peek before meals (O7, E10), after app-level refresh (O10) | [DHall-ideas-2026-10-27.md](DHall-ideas-2026-10-27.md) |
+| Shared tier styling on Today for due today and overdue only (T1, T4) | Tiers doc §6 |
+| Quick Notes pane (O9) | Customization.md |
+| Off-notch stage N3: floating or hotkey panel on any display | Tiers doc §7 |
+
+## Decision
+
+| Item | Owner |
+|---|---|
+| N4: keep the notch host and keep rebasing on upstream, or ship the fork's tabs as a small standalone app | Tiers doc §7, [Upstream-review-2026-12-01.md](Upstream-review-2026-12-01.md) |

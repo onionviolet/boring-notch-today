@@ -84,7 +84,45 @@ struct DHallMenuTests {
         store.apply(Array(history.prefix(2))) // below six meals: invalidate the cached staple score
         precondition(store.staples.isEmpty && store.score(staple) == 0)
         withExtendedLifetime(subscription) {}
-        print("D-hall parser, missing-date, entity, Eastern midnight, cache roundtrip, keyword and history merge checks passed")
+        // Rarity tiers (docs/Tiers-and-roadmap-2026-12-09.md), shaped like the Oct 27-Dec 11 history.
+        precondition(DHallSightings.normalized("Baked Salmon w/Tomatoes & Olives") == "baked salmon with tomatoes & olives")
+        precondition(DHallSightings.runStarts([1, 2, 3, 10, 13, 17, 30]) == [1, 10, 17, 30])
+        precondition(DHallSightings.dayNumber("2026-12-03").map(DHallSightings.label) == "Dec 3")
+        func tierHistory(days: Int) -> [DHallMenu] {
+            (1...days).map { day in
+                var dishes = ["Hamburger"]
+                if [2, 16, 30].contains(day) { dishes.append("Popcorn Shrimp") }   // two-week rotation (F8)
+                if [5, 12, 19].contains(day) { dishes.append("Baked Salmon") }      // salmon is common here (F11)
+                if (28...30).contains(day) { dishes.append("Beef Bulgogi") }        // a three-day Global Kitchen run (F10)
+                if day == 30 { dishes += ["Prime Rib", "Grilled Salmon", "Chicken Katsu"] }
+                return DHallMenu(date: DHallMenu.shifted("2026-10-01", by: day - 1)!, checkedAt: midnight, meals: [
+                    .init(id: day, name: "Dinner", items: dishes.map { item($0) })])
+            }
+        }
+        func rarity(_ name: String, day: Int = 30, history: [DHallMenu], starred: Bool = false) -> DHallRarity {
+            let index = DHallSightings(menus: history)
+            let judged = DHallSightings.dayNumber(DHallMenu.shifted("2026-10-01", by: day - 1)!)!
+            let family = { (word: String) in
+                index.samples.filter { DHallStore.matchesKeyword($0.value, [word]) }.flatMap { index.dishes[$0.key] ?? [] }.sorted()
+            }
+            return DHallStore.rarity(of: item(name), on: judged, starred: starred,
+                                     words: DHallStore.matchedKeywords(item(name), defaults), index: index, family: family)
+        }
+        let warm = tierHistory(days: 31)
+        precondition(rarity("Prime Rib", history: warm).tier == .prismatic)
+        precondition(rarity("Prime Rib", history: warm).note == "First time on record")
+        precondition(rarity("Grilled Salmon", history: warm).tier == .epic)
+        precondition(rarity("Popcorn Shrimp", history: warm).tier == .rare)
+        precondition(rarity("Popcorn Shrimp", history: warm).note == "Every ~2 weeks · last Oct 16")
+        precondition(rarity("Chicken Katsu", history: warm, starred: true).tier == .prismatic)
+        precondition(rarity("Chicken Katsu", history: warm).tier == nil)                          // not wanted: no tier
+        precondition(rarity("Hamburger", history: warm, starred: true).tier == .key)              // daily dish (F12)
+        precondition(rarity("Beef Bulgogi", history: warm).lastCall)
+        precondition(!rarity("Beef Bulgogi", day: 29, history: warm).lastCall)
+        precondition(rarity("Prime Rib", history: tierHistory(days: 30)).tier == .prismatic)   // day 30 is the 30th saved day
+        let cold = Array(warm.suffix(20))                                                          // under 28 saved days
+        precondition(rarity("Prime Rib", history: cold).tier == .key)
+        print("D-hall parser, missing-date, entity, Eastern midnight, cache roundtrip, keyword, history merge and rarity tier checks passed")
         if CommandLine.arguments.contains("--live") {
             let store = DHallStore()
             await store.refresh()

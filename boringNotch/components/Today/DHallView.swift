@@ -86,7 +86,8 @@ struct DHallView: View {
 
     private func pickerLabel(_ menu: DHallMenu) -> String {
         let count = store.keyItems(menu).count
-        return dayLabel(menu.date) + (count == 0 ? "" : " ★\(count)")
+        let glyph = store.bestTier(menu).map(DHallTierStyle.glyph) ?? ""
+        return dayLabel(menu.date) + (count == 0 ? "" : " ★\(count)") + (glyph.isEmpty ? "" : " " + glyph)
     }
 
     var body: some View {
@@ -184,14 +185,19 @@ struct DHallView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
                     ForEach(keys, id: \.item.name) { key in
+                        let rarity = store.rarity(key.item, on: menu.date)
                         Button {
                             selectedMeal = key.meal; select(key.item.station)
                         } label: {
-                            (Text(key.item.name).foregroundStyle(.yellow) + Text(" \(key.meal)").foregroundStyle(.secondary))
-                                .font(.caption2).lineLimit(1)
-                        }.buttonStyle(.plain).help("Show \(key.item.station) at \(key.meal)")
+                            HStack(spacing: 0) {
+                                DHallTierStyle.name(key.item.name, rarity.tier)
+                                Text((rarity.lastCall ? " ⏳" : "") + " \(key.meal)").foregroundStyle(.secondary)
+                            }.font(.caption2).lineLimit(1)
+                                .padding(.horizontal, rarity.tier.map { $0 > .key } == true ? 4 : 0).padding(.vertical, 1)
+                                .modifier(DHallTierStyle(tier: rarity.tier))
+                        }.buttonStyle(.plain).help(DHallTierStyle.help(rarity, "Show \(key.item.station) at \(key.meal)"))
                     }
-                }
+                }.padding(.horizontal, 4).padding(.vertical, 4)
             }
         }
     }
@@ -283,18 +289,24 @@ struct DHallView: View {
     /// Starred and watched items lead in yellow; staples (on most saved meals) are dimmed.
     private func chip(_ item: DHallMenu.Item) -> some View {
         let score = store.score(item)
+        let rarity = store.rarity(item, on: menu?.date ?? today)
         let emoji = DHallStore.matchesKeyword(item, store.keywords) ? DHallStore.emoji(item) : nil
+        let base = score < 0 ? "Usually on the menu" + (item.serving.isEmpty ? "" : " • \(item.serving)")
+            : item.serving.isEmpty ? item.name : "Posted serving: \(item.serving)"
         return HStack(spacing: 3) {
             star(item.name)
             if let emoji { Text(emoji).font(.caption2) }
-            Text(item.name).font(.caption.weight(score >= 2 ? .semibold : .regular))
-                .foregroundStyle(score >= 2 ? Color.yellow : score < 0 ? .secondary : .primary)
+            Group {
+                if let tier = rarity.tier { DHallTierStyle.name(item.name, tier) }
+                else { Text(item.name).foregroundStyle(score < 0 ? Color.secondary : .primary) }
+            }.font(.caption.weight(score >= 2 ? .semibold : .regular))
                 .fixedSize(horizontal: false, vertical: true)
+            if rarity.lastCall { Text("⏳").font(.caption2).help("Last day of this run") }
         }
         .padding(.horizontal, 6).padding(.vertical, 2)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(score >= 2 ? 0.14 : 0.06)))
-        .help(score < 0 ? "Usually on the menu" + (item.serving.isEmpty ? "" : " • \(item.serving)")
-              : item.serving.isEmpty ? item.name : "Posted serving: \(item.serving)")
+        .modifier(DHallTierStyle(tier: rarity.tier == .key ? nil : rarity.tier))
+        .help(DHallTierStyle.help(rarity, base))
     }
 
     static func icon(_ station: String) -> String {
@@ -392,6 +404,69 @@ struct DHallFlow: Layout {
         for (view, frame) in zip(subviews, frames(sized, width: bounds.width).frames) {
             view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
                        proposal: ProposedViewSize(frame.size))
+        }
+    }
+}
+
+/// Tier looks, kept low-key: borders only. Prismatic cycles a rainbow border and glow while on screen;
+/// epic breathes; rare is static. Reduce Motion freezes the loops. Views exist only while the notch shows D-hall.
+struct DHallTierStyle: ViewModifier {
+    var tier: DHallTier?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let rainbow: [Color] = [.red, .orange, .yellow, .green, .cyan, .blue, .purple, .pink, .red]
+
+    static func color(_ tier: DHallTier) -> Color {
+        switch tier {
+        case .key: return .yellow
+        case .rare: return Color(red: 0.35, green: 0.65, blue: 1)
+        case .epic: return Color(red: 0.72, green: 0.45, blue: 1)
+        case .prismatic: return .pink
+        }
+    }
+
+    static func glyph(_ tier: DHallTier) -> String {
+        switch tier { case .prismatic: return "✦"; case .epic: return "◆"; default: return "" }
+    }
+
+    /// Item name in its tier color; prismatic names are a static rainbow.
+    static func name(_ name: String, _ tier: DHallTier?) -> Text {
+        guard let tier else { return Text(name) }
+        if tier == .prismatic {
+            return Text(name).foregroundStyle(LinearGradient(colors: rainbow, startPoint: .leading, endPoint: .trailing))
+        }
+        return Text(name).foregroundStyle(color(tier))
+    }
+
+    static func help(_ rarity: DHallRarity, _ base: String) -> String {
+        var parts = [String]()
+        if let tier = rarity.tier, tier != .key { parts.append(tier.label) }
+        if let note = rarity.note { parts.append(note) }
+        if rarity.lastCall { parts.append("Last day of this run") }
+        parts.append(base)
+        return parts.joined(separator: " • ")
+    }
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 6)
+        switch tier {
+        case .none, .key?:
+            content
+        case .rare?:
+            content.overlay(shape.stroke(Self.color(.rare).opacity(0.8), lineWidth: 1))
+        case .epic?:
+            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduceMotion)) { context in
+                let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4)
+                content.overlay(shape.stroke(Self.color(.epic).opacity(0.65 + 0.35 * sin(t / 4 * 2 * .pi)), lineWidth: 1))
+            }
+        case .prismatic?:
+            // Time is wrapped to the cycle first; a raw reference date loses precision on the GPU.
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
+                let cycle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 6) / 6
+                content
+                    .overlay(shape.strokeBorder(AngularGradient(colors: Self.rainbow, center: .center, angle: .degrees(cycle * 360)), lineWidth: 1.5))
+                    .shadow(color: Color(hue: cycle, saturation: 0.8, brightness: 1).opacity(0.45), radius: 3)
+            }
         }
     }
 }

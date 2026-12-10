@@ -9,11 +9,15 @@ I wanted my planning notes in the notch, plus a few things the stock app doesn't
 - **Today tab.** A read-only list of today's deadlines and tasks, and it's the default tab. It shows a snapshot of my planning vault. It can't complete tasks, scan files or run anything. Rows expand for details, and the scroll position survives closing the notch.
 - **Publishing, with no network.** The app only reads one JSON file. A validator (`scripts/boring-notch-today.py`) and a small stdio MCP server (`scripts/boring-notch-today-mcp.py`) let an AI agent write that file. The Refresh button just leaves a request note. It can't wake an idle agent, and the status line says so.
 - **Closed-notch glance.** A compact Today preview beside the notch, with controls for label, width cap and how far ahead deadlines show. Named presets (study, quiet, media) apply a small set of display settings.
-- **D-hall tab.** Today's W&L dining hall menu, with a week of lookahead, search, station filters and ranked picks. It keeps the last good menu if the fetch fails.
+- **D-hall tab.** Today's W&L dining hall menu, with a week of lookahead, search, station filters and ranked picks. Picks get rarity tiers from the saved history: rare for the two-week rotation, epic for a new take on something common, and prismatic (a rainbow border that slowly cycles colors) when something I want shows up that the hall almost never serves. It keeps the last good menu if the fetch fails.
 - **Keep awake.** An Amphetamine-style cup in the header. Click to toggle, right-click for durations. Optional lid-closed mode, including "stay awake while Claude or Codex is working", with a watchdog that turns sleep back on if the app dies or the battery hits 10%.
 - **Haptics.** Notch cues go through the trackpad actuator, with a strength slider.
 - **Battery and jank fixes.** Fewer idle wakeups (the waveform and camera only run when needed, Today schedules its next change instead of ticking), cheaper open and hover animations, and a few gesture and now-playing timing fixes borrowed from Atoll.
 - **No stock updater.** Updates are off so a stock release can't overwrite the fork. I update with `python3 scripts/install-local-update.py`.
+
+## What's next
+
+More D-hall tricks (a marker for prismatic days coming up, a log of every dish I've seen), a menu bar view so Today and D-hall still work when the lid is closed on an external display, and maybe a standalone app if keeping up with upstream stops being worth it. Details in [docs/Roadmap.md](docs/Roadmap.md).
 
 ## Run my version
 
