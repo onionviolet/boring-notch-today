@@ -6,8 +6,8 @@
 
 | Item | State | Owner |
 |---|---|---|
-| D-hall rarity tiers: key, rare, epic, prismatic, plus last call and cadence tooltips | Built in source 2026-12-09; installed-app check owed | [Tiers-and-roadmap-2026-12-09.md](Tiers-and-roadmap-2026-12-09.md) §2 to §5 |
-| D-hall next-drop marker (O14): on today's view, "Next ✦ Thu · Prime Rib" for the soonest prismatic (else epic) dish in the saved week that isn't already on today; tap jumps to it | Built and installed 2026-12-09 | Tiers doc §4 |
+| D-hall rarity tiers: key, rare, epic, prismatic, plus last call and cadence tooltips | Installed 2026-12-09 (launch check passed); look in the real notch owed | [Tiers-and-roadmap-2026-12-09.md](Tiers-and-roadmap-2026-12-09.md) §2 to §5 |
+| D-hall next-drop marker (O14): on today's view, "Next ✦ Thu · Prime Rib" for the soonest prismatic (else epic) dish in the saved week that isn't already on today; tap jumps to it | Installed 2026-12-09; look in the real notch owed |  Tiers doc §4 |
 | Human acceptance for the compact glance (O6) and haptics (O5) | Open | [Customization.md](Customization.md) |
 | Keyboard and VoiceOver check on the installed Today tab | Open | [Today.md](Today.md) |
 
