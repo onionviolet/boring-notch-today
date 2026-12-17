@@ -26,7 +26,7 @@
 | Item | Owner |
 |---|---|
 | D-hall Food Dex (O13), reveal flip (E7), opt-in haptic tick (E9) | Tiers doc §3, §4 |
-| Closed-notch D-hall peek before meals (O7, E10), after app-level refresh (O10) | [DHall-ideas-2026-10-27.md](DHall-ideas-2026-10-27.md) |
+| Closed-notch D-hall peek before meals (O7, E10), after app-level refresh (O10) | DHall-ideas-2026-10-27.md (local note) |
 | Shared tier styling on Today for due today and overdue only (T1, T4) | Tiers doc §6 |
 | Quick Notes pane (O9) | Customization.md |
 | Off-notch stage N3: floating or hotkey panel on any display | Tiers doc §7 |

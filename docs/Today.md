@@ -247,7 +247,7 @@ checks and an unsigned Release build passed. The source remains uncommitted. The
 Applications launch check at 14:46 EDT; physical sleep/wake and battery savings
 remain OPEN. Current installed identity is owned by `CLAUDE.md`. Detailed F1–F10
 source dispositions, counts, commands and candidate identity are in
-[Battery efficiency](Battery-efficiency-2026-10-14.md#implementation-checkpoint-october-14-2026).
+Battery efficiency (local note).
 
 ### Opportunity database (November 30, 2026)
 

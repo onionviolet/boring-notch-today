@@ -55,3 +55,19 @@ work/
 *.ipa
 *.xcarchive
 *.dSYM
+
+# Reviews, idea lists and prompt round trips stay on disk, out of this public repo.
+# They keep their docs/ paths locally. Full list and reason: CLAUDE.md.
+.local/
+/docs/*-outbound.md
+/docs/*-provenance.md
+/docs/*-response.md
+/docs/*-followup.md
+/docs/*-next-pass.md
+/docs/*-ideas-*.md
+/docs/*-trial-*.md
+/docs/Improvement*
+/docs/Installed-usage-*
+/docs/Battery-efficiency-*
+/docs/Upstream-review-*
+/docs/Agent-session-snapshots.md

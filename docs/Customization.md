@@ -61,9 +61,9 @@ commit or push was performed for this roadmap.
 Completed an ordinary signed-in ChatGPT review at the visible High effort setting.
 The reviewing UI did not expose a named model. Original packet, full response,
 new width feedback and its targeted amendment are saved separately:
-[original packet](Customization-roundtrip-2026-10-13-outbound.md),
-[review](Customization-roundtrip-2026-10-13-response.md),
-[width amendment](Customization-roundtrip-2026-10-13-width-response.md).
+original packet (local note),
+review (local note),
+width amendment (local note).
 
 The user subsequently reported excessive lateral width. This changes O6's first
 acceptance goal: make the compact glance materially narrower than two fixed
@@ -152,7 +152,7 @@ The executable handoff is deliberately bounded to O6's compact Today-glance slic
 with haptic research retained as a distinct next scope. The second review was
 justified by new user screenshot feedback, not repeated polishing.
 
-[Next implementation packet](Customization-next-pass.md) is prepared for a later
+Next implementation packet (local note) is prepared for a later
 authorized implementation request. This roundtrip changed documentation only;
 no app code, installation, commit, push or permissions changed.
 

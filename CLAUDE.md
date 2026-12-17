@@ -28,6 +28,10 @@ User instruction, October 12, 2026: after an authorized local app update, verify
 
 User instruction, November 13, 2026: do updates with `python3 scripts/install-local-update.py`, which runs the swap, launch check, old-copy deletion and build-leftover trim as one forced sequence and keeps the previous app if anything fails. The nightly job trims untouched leftovers as a backstop. Scope and exclusions: `docs/Local-workflows.md`.
 
+## Notes stay local
+
+This repository is public. Reviews, audits, idea lists, usage observations and prompt round trips stay on disk: `.gitignore` covers their `docs/` names, and anything else goes in `.local/`. Tracked docs describe shipped behavior, setup and accepted decisions, with no Discord message links or accounts of what community members said. Notes missing from a checkout are in Git history before 2026-12-17. Before a push, run `python3 scripts/check_private_notes.py`.
+
 ## Build and test
 
 Run from the repo root. Python, MCP smoke, standalone Swift and the unsigned Release command below passed on 2026-10-07; see `HANDOFF.md` for the distinct gates and runtime limits.
